@@ -1,0 +1,64 @@
+{{- if eq .Values.api.storageBackend "sqlite" }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ollama-serve.fullname" . }}-api-pvc
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.api.sqliteStorageSize }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ollama-serve.fullname" . }}-api
+  labels:
+    {{- include "ollama-serve.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels:
+      app: {{ include "ollama-serve.fullname" . }}-api
+  template:
+    metadata:
+      labels:
+        app: {{ include "ollama-serve.fullname" . }}-api
+    spec:
+      containers:
+        - name: api
+          image: {{ .Values.api.image }}
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: {{ include "ollama-serve.fullname" . }}-config
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          {{- if eq .Values.api.storageBackend "sqlite" }}
+          volumeMounts:
+            - name: api-data
+              mountPath: /app/data
+          {{- end }}
+      {{- if eq .Values.api.storageBackend "sqlite" }}
+      volumes:
+        - name: api-data
+          persistentVolumeClaim:
+            claimName: {{ include "ollama-serve.fullname" . }}-api-pvc
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ollama-serve.fullname" . }}-api
+spec:
+  selector:
+    app: {{ include "ollama-serve.fullname" . }}-api
+  ports:
+    - port: 8000
+      targetPort: 8000

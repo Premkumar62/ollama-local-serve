@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ollama-serve.fullname" . }}-ollama-pvc
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.ollama.storageSize }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ollama-serve.fullname" . }}-ollama
+  labels:
+    {{- include "ollama-serve.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.ollama.replicas }}
+  selector:
+    matchLabels:
+      app: {{ include "ollama-serve.fullname" . }}-ollama
+  template:
+    metadata:
+      labels:
+        app: {{ include "ollama-serve.fullname" . }}-ollama
+    spec:
+      containers:
+        - name: ollama
+          image: {{ .Values.ollama.image }}
+          ports:
+            - containerPort: 11434
+          env:
+            - name: OLLAMA_HOST
+              value: "0.0.0.0"
+          volumeMounts:
+            - name: models
+              mountPath: /root/.ollama
+          resources:
+            requests:
+              cpu: {{ .Values.ollama.resources.requests.cpu | quote }}
+              memory: {{ .Values.ollama.resources.requests.memory | quote }}
+            limits:
+              memory: {{ .Values.ollama.resources.limits.memory | quote }}
+              {{- if .Values.ollama.gpu.enabled }}
+              nvidia.com/gpu: {{ .Values.ollama.gpu.count }}
+              {{- end }}
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: {{ include "ollama-serve.fullname" . }}-ollama-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ollama-serve.fullname" . }}-ollama
+spec:
+  selector:
+    app: {{ include "ollama-serve.fullname" . }}-ollama
+  ports:
+    - port: 11434
+      targetPort: 11434
